@@ -669,6 +669,153 @@
       color: rgba(0,255,204,0.2);
       text-transform: uppercase;
     }
+
+    /* ════════════════════════════════════════════════════════════
+       MOBILE RESPONSIVE
+    ════════════════════════════════════════════════════════════ */
+    .panel-toggle-btn {
+      display: none;
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      z-index: 15;
+      background: var(--surface-0);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(0,255,204,0.25);
+      color: var(--neon-cyan);
+      padding: 10px 14px;
+      border-radius: 0;
+      cursor: pointer;
+      font-size: 20px;
+      font-weight: 600;
+      text-shadow: var(--glow-cyan);
+      box-shadow: 0 0 12px rgba(0,255,204,0.08);
+      transition: all 0.2s ease;
+    }
+
+    .panel-toggle-btn:hover {
+      border-color: rgba(0,255,204,0.6);
+      box-shadow: var(--glow-cyan);
+    }
+
+    .panel-toggle-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* Mobile breakpoint: 768px and below */
+    @media (max-width: 768px) {
+      .panel-toggle-btn {
+        display: block;
+      }
+
+      .ui-panel {
+        position: fixed;
+        top: 20px;
+        left: 20px;
+        width: calc(100vw - 40px);
+        max-width: 100%;
+        z-index: 11;
+        opacity: 0;
+        visibility: hidden;
+        transform: translateX(-20px);
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        pointer-events: none;
+      }
+
+      .ui-panel.active {
+        opacity: 1;
+        visibility: visible;
+        transform: translateX(0);
+        pointer-events: auto;
+      }
+
+      .top-right-controls {
+        bottom: 40px;
+        top: auto;
+        right: 20px;
+        left: auto;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      #webcam {
+        bottom: 80px;
+        right: 20px;
+        width: 140px;
+        height: 105px;
+      }
+
+      .webcam-wrap {
+        bottom: 80px;
+        right: 20px;
+        width: 140px;
+        height: 105px;
+      }
+
+      .webcam-label {
+        bottom: calc(80px + 105px + 6px);
+        right: 20px;
+        font-size: 8px;
+      }
+
+      .hud-bar {
+        height: 24px;
+        padding: 0 12px;
+        gap: 12px;
+        font-size: 8px;
+      }
+
+      .hud-item {
+        font-size: 8px;
+      }
+
+      .hud-ver {
+        font-size: 7px;
+      }
+    }
+
+    /* Extra small phones: 480px and below */
+    @media (max-width: 480px) {
+      .ui-panel {
+        width: calc(100vw - 30px);
+      }
+
+      #webcam {
+        bottom: 70px;
+        right: 15px;
+        width: 120px;
+        height: 90px;
+      }
+
+      .webcam-wrap {
+        bottom: 70px;
+        right: 15px;
+        width: 120px;
+        height: 90px;
+      }
+
+      .webcam-label {
+        bottom: calc(70px + 90px + 6px);
+        right: 15px;
+        font-size: 7px;
+      }
+
+      .top-right-controls {
+        bottom: 35px;
+        right: 15px;
+        gap: 10px;
+      }
+
+      .btn {
+        padding: 8px 14px;
+        font-size: 10px;
+      }
+
+      .hud-tag {
+        display: none;
+      }
+    }
   </style>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -696,7 +843,8 @@
   <div class="webcam-label">● Live Input</div>
 
   <!-- Main control panel -->
-  <div class="ui-panel">
+  <button class="panel-toggle-btn" id="panel-toggle" aria-label="Toggle control panel">⟨</button>
+  <div class="ui-panel" id="ui-panel">
     <!-- Decorative corner marks -->
     <span class="corner-mark tl" aria-hidden="true"></span>
     <span class="corner-mark tr" aria-hidden="true"></span>
@@ -1060,9 +1208,22 @@
       const modelSelect = document.getElementById("model-select");
       const colorInput = document.getElementById("particle-color");
       const colorHex = document.getElementById("color-hex");
+      const panelToggleBtn = document.getElementById("panel-toggle");
+      const uiPanel = document.getElementById("ui-panel");
 
+      // Mobile panel toggle
+      panelToggleBtn.addEventListener("click", () => {
+        uiPanel.classList.toggle("active");
+        panelToggleBtn.textContent = uiPanel.classList.contains("active") ? "⟩" : "⟨";
+      });
+
+      // Close panel when selecting a model on mobile
       modelSelect.addEventListener("change", (e) => {
         currentModel = e.target.value;
+        if (window.innerWidth <= 768) {
+          uiPanel.classList.remove("active");
+          panelToggleBtn.textContent = "⟨";
+        }
       });
 
       colorInput.addEventListener("input", (e) => {

@@ -1,0 +1,1092 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Particle Single-Hand Interaction System - Fixed</title>
+
+  <!-- Google Fonts: Orbitron (display) + JetBrains Mono (mono/data) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+
+  <style>
+    /* ════════════════════════════════════════════════════════════
+       DESIGN SYSTEM — CYBERPUNK HOLOGRAPHIC LAB
+       Primary: Deep void black + neon cyan + electric violet
+       Secondary: Hot magenta pulse accents
+    ════════════════════════════════════════════════════════════ */
+    :root {
+      --bg-color: rgba(6, 8, 18, 0.82);
+      --text-color: #e8f0ff;
+      --accent-color: #00ffcc;
+
+      /* Core palette */
+      --void: #020408;
+      --surface-0: rgba(6, 10, 22, 0.85);
+      --surface-1: rgba(10, 16, 36, 0.9);
+      --surface-2: rgba(14, 22, 50, 0.7);
+
+      /* Neons */
+      --neon-cyan: #00ffcc;
+      --neon-violet: #8855ff;
+      --neon-magenta: #ff0088;
+      --neon-blue: #0088ff;
+
+      /* Glows */
+      --glow-cyan: 0 0 8px rgba(0,255,204,0.6), 0 0 24px rgba(0,255,204,0.25);
+      --glow-violet: 0 0 8px rgba(136,85,255,0.6), 0 0 24px rgba(136,85,255,0.2);
+      --glow-magenta: 0 0 8px rgba(255,0,136,0.6), 0 0 24px rgba(255,0,136,0.2);
+
+      /* Border */
+      --border-glow: 1px solid rgba(0,255,204,0.22);
+      --border-subtle: 1px solid rgba(255,255,255,0.07);
+
+      /* Typography */
+      --font-display: 'Orbitron', sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+
+      /* Spacing */
+      --panel-radius: 12px;
+      --gap-sm: 8px;
+      --gap-md: 16px;
+      --gap-lg: 24px;
+    }
+
+    /* ── Reset & Base ── */
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      overflow: hidden;
+      background-color: var(--void);
+      font-family: var(--font-mono);
+      color: var(--text-color);
+    }
+
+    /* Subtle scanline overlay on entire viewport */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 500;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 3px,
+        rgba(0, 255, 204, 0.012) 3px,
+        rgba(0, 255, 204, 0.012) 4px
+      );
+    }
+
+    /* Noise grain overlay */
+    body::after {
+      content: '';
+      position: fixed;
+      inset: -100%;
+      pointer-events: none;
+      z-index: 499;
+      opacity: 0.04;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+      background-repeat: repeat;
+      background-size: 256px 256px;
+    }
+
+    /* ── Canvas ── */
+    #canvas-container {
+      width: 100vw;
+      height: 100vh;
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+    }
+
+    /* ── Webcam Feed ── */
+    #webcam {
+      position: absolute;
+      bottom: 24px;
+      right: 24px;
+      width: 192px;
+      height: 144px;
+      object-fit: cover;
+      border-radius: 8px;
+      border: 1px solid rgba(0,255,204,0.45);
+      transform: scaleX(-1);
+      z-index: 10;
+      background: #000;
+      box-shadow: var(--glow-cyan), inset 0 0 20px rgba(0,0,0,0.8);
+    }
+
+    /* Camera frame corners decoration */
+    .webcam-wrap {
+      position: absolute;
+      bottom: 24px;
+      right: 24px;
+      z-index: 10;
+      width: 192px;
+      height: 144px;
+    }
+
+    .webcam-wrap #webcam {
+      position: absolute;
+      top: 0; left: 0;
+      bottom: auto; right: auto;
+    }
+
+    .webcam-wrap::before,
+    .webcam-wrap::after {
+      content: '';
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      z-index: 12;
+      pointer-events: none;
+    }
+    .webcam-wrap::before {
+      top: -1px; left: -1px;
+      border-top: 2px solid var(--neon-cyan);
+      border-left: 2px solid var(--neon-cyan);
+      border-radius: 3px 0 0 0;
+      box-shadow: var(--glow-cyan);
+    }
+    .webcam-wrap::after {
+      bottom: -1px; right: -1px;
+      border-bottom: 2px solid var(--neon-cyan);
+      border-right: 2px solid var(--neon-cyan);
+      border-radius: 0 0 3px 0;
+      box-shadow: var(--glow-cyan);
+    }
+
+    /* Camera label */
+    .webcam-label {
+      position: absolute;
+      bottom: calc(24px + 144px + 6px);
+      right: 24px;
+      z-index: 11;
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 500;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--neon-cyan);
+      text-shadow: var(--glow-cyan);
+      opacity: 0.8;
+    }
+
+    /* ════════════════════════════════════════════════════════════
+       MAIN UI PANEL
+    ════════════════════════════════════════════════════════════ */
+    .ui-panel {
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      z-index: 10;
+      background: var(--surface-0);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      padding: 0;
+      border-radius: var(--panel-radius);
+      border: var(--border-glow);
+      box-shadow:
+        0 0 0 1px rgba(0,255,204,0.06),
+        0 8px 40px rgba(0,0,0,0.7),
+        0 2px 8px rgba(0,0,0,0.5),
+        inset 0 1px 0 rgba(255,255,255,0.06),
+        inset 0 0 40px rgba(0,255,204,0.02);
+      width: 310px;
+      pointer-events: auto;
+      overflow: hidden;
+    }
+
+    /* Panel header band */
+    .panel-header {
+      padding: 16px 20px 14px;
+      background: linear-gradient(
+        135deg,
+        rgba(0,255,204,0.09) 0%,
+        rgba(136,85,255,0.06) 60%,
+        rgba(0,136,255,0.04) 100%
+      );
+      border-bottom: 1px solid rgba(0,255,204,0.14);
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Animated shimmer on header */
+    .panel-header::after {
+      content: '';
+      position: absolute;
+      top: 0; left: -100%;
+      width: 60%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(0,255,204,0.06), transparent);
+      animation: headerShimmer 4s ease-in-out infinite;
+    }
+
+    @keyframes headerShimmer {
+      0%   { left: -100%; }
+      50%  { left: 150%; }
+      100% { left: 150%; }
+    }
+
+    /* System identifier pill */
+    .sys-id {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 8px;
+      letter-spacing: 2.5px;
+      text-transform: uppercase;
+      color: rgba(0,255,204,0.55);
+      margin-bottom: 6px;
+      font-family: var(--font-mono);
+    }
+
+    .sys-id::before {
+      content: '';
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--neon-cyan);
+      box-shadow: 0 0 6px var(--neon-cyan);
+      animation: pulse 2s ease-in-out infinite;
+      flex-shrink: 0;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50%       { opacity: 0.4; transform: scale(0.7); }
+    }
+
+    .ui-panel h2 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--neon-cyan);
+      text-shadow: var(--glow-cyan);
+      line-height: 1.2;
+    }
+
+    /* Panel body */
+    .panel-body {
+      padding: 18px 20px 20px;
+    }
+
+    /* ── Control Groups ── */
+    .control-group {
+      margin-bottom: 18px;
+    }
+
+    .control-group:last-child {
+      margin-bottom: 0;
+    }
+
+    .control-group label {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 9px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      margin-bottom: 9px;
+      color: rgba(200, 220, 255, 0.5);
+      font-family: var(--font-mono);
+      font-weight: 500;
+    }
+
+    .control-group label::before {
+      content: '';
+      width: 3px;
+      height: 3px;
+      background: var(--neon-cyan);
+      border-radius: 50%;
+      box-shadow: 0 0 6px var(--neon-cyan);
+      flex-shrink: 0;
+    }
+
+    /* ── Select ── */
+    select {
+      width: 100%;
+      padding: 10px 12px;
+      background: var(--surface-1);
+      border: 1px solid rgba(0,255,204,0.18);
+      border-radius: 6px;
+      color: var(--text-color);
+      font-size: 12px;
+      font-family: var(--font-mono);
+      font-weight: 400;
+      outline: none;
+      cursor: pointer;
+      appearance: none;
+      -webkit-appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%2300ffcc' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 12px center;
+      padding-right: 32px;
+      transition: border-color 0.2s, box-shadow 0.2s, background-color 0.2s;
+    }
+
+    select:hover {
+      border-color: rgba(0,255,204,0.4);
+      background-color: rgba(0,255,204,0.04);
+      box-shadow: 0 0 12px rgba(0,255,204,0.08);
+    }
+
+    select:focus {
+      border-color: var(--neon-cyan);
+      box-shadow: 0 0 0 2px rgba(0,255,204,0.12), 0 0 16px rgba(0,255,204,0.1);
+    }
+
+    option {
+      background: #0a101e;
+      color: #e8f0ff;
+      font-family: var(--font-mono);
+    }
+
+    /* ── Color Picker ── */
+    .color-picker-wrapper {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: var(--surface-1);
+      border: 1px solid rgba(0,255,204,0.18);
+      border-radius: 6px;
+      padding: 8px 12px;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .color-picker-wrapper:hover {
+      border-color: rgba(0,255,204,0.4);
+      box-shadow: 0 0 12px rgba(0,255,204,0.08);
+    }
+
+    input[type="color"] {
+      -webkit-appearance: none;
+      border: none;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      cursor: pointer;
+      background: none;
+      padding: 0;
+      flex-shrink: 0;
+    }
+
+    input[type="color"]::-webkit-color-swatch-wrapper {
+      padding: 0;
+      border-radius: 50%;
+    }
+
+    input[type="color"]::-webkit-color-swatch {
+      border: 2px solid rgba(255,255,255,0.35);
+      border-radius: 50%;
+      box-shadow: 0 0 10px rgba(0,255,204,0.4);
+    }
+
+    #color-hex {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--neon-cyan);
+      letter-spacing: 1px;
+      text-shadow: var(--glow-cyan);
+    }
+
+    /* ── Divider ── */
+    .panel-divider {
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(0,255,204,0.15), rgba(136,85,255,0.1), transparent);
+      margin: 16px 0;
+    }
+
+    /* ── Status Box ── */
+    .status-box {
+      font-size: 11px;
+      font-family: var(--font-mono);
+      font-weight: 400;
+      line-height: 1.6;
+      padding: 12px 14px;
+      background: rgba(0, 255, 204, 0.03);
+      border-radius: 6px;
+      border: 1px solid rgba(0,255,204,0.1);
+      border-left: 3px solid rgba(255,255,255,0.2);
+      color: rgba(200,220,255,0.55);
+      transition: all 0.35s ease;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .status-box::before {
+      content: 'STATUS';
+      position: absolute;
+      top: 6px;
+      right: 10px;
+      font-size: 7px;
+      letter-spacing: 2px;
+      color: rgba(200,220,255,0.2);
+      font-weight: 500;
+    }
+
+    .status-box.active {
+      border-left-color: var(--neon-cyan);
+      color: var(--neon-cyan);
+      background: rgba(0,255,204,0.05);
+      box-shadow: inset 0 0 20px rgba(0,255,204,0.04), 0 0 12px rgba(0,255,204,0.06);
+      text-shadow: 0 0 20px rgba(0,255,204,0.4);
+    }
+
+    .status-box.active::before {
+      color: rgba(0,255,204,0.4);
+    }
+
+    /* ── Decorative corner dots ── */
+    .corner-mark {
+      position: absolute;
+      width: 5px;
+      height: 5px;
+    }
+    .corner-mark.tl { top: -1px; left: -1px; border-top: 2px solid var(--neon-cyan); border-left: 2px solid var(--neon-cyan); }
+    .corner-mark.tr { top: -1px; right: -1px; border-top: 2px solid var(--neon-violet); border-right: 2px solid var(--neon-violet); }
+    .corner-mark.bl { bottom: -1px; left: -1px; border-bottom: 2px solid var(--neon-violet); border-left: 2px solid var(--neon-violet); }
+    .corner-mark.br { bottom: -1px; right: -1px; border-bottom: 2px solid var(--neon-cyan); border-right: 2px solid var(--neon-cyan); }
+
+    /* ════════════════════════════════════════════════════════════
+       TOP-RIGHT CONTROLS
+    ════════════════════════════════════════════════════════════ */
+    .top-right-controls {
+      position: absolute;
+      top: 20px;
+      right: 20px;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* HUD decoration beside button */
+    .hud-tag {
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 500;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: rgba(0,255,204,0.4);
+      padding: 4px 0;
+    }
+
+    .btn {
+      background: var(--surface-0);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(0,255,204,0.25);
+      color: var(--neon-cyan);
+      padding: 9px 18px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 11px;
+      font-family: var(--font-display);
+      font-weight: 600;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      text-shadow: var(--glow-cyan);
+      box-shadow: 0 0 12px rgba(0,255,204,0.08), inset 0 1px 0 rgba(255,255,255,0.06);
+      transition: all 0.2s ease;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .btn::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(0,255,204,0.1) 0%, transparent 60%);
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+
+    .btn:hover {
+      border-color: rgba(0,255,204,0.6);
+      box-shadow: var(--glow-cyan), inset 0 1px 0 rgba(255,255,255,0.1);
+      transform: translateY(-1px);
+    }
+
+    .btn:hover::before {
+      opacity: 1;
+    }
+
+    .btn:active {
+      transform: translateY(0);
+      box-shadow: 0 0 8px rgba(0,255,204,0.3);
+    }
+
+    /* ════════════════════════════════════════════════════════════
+       LOADING SCREEN
+    ════════════════════════════════════════════════════════════ */
+    #loading {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 100;
+      background: var(--surface-0);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      padding: 20px 36px;
+      border-radius: 8px;
+      border: 1px solid rgba(0,255,204,0.3);
+      box-shadow: var(--glow-cyan), 0 20px 60px rgba(0,0,0,0.8);
+      max-width: 80vw;
+      text-align: center;
+      color: var(--neon-cyan);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 400;
+      letter-spacing: 1.5px;
+      text-shadow: var(--glow-cyan);
+      transition: opacity 0.5s ease;
+    }
+
+    #loading::before {
+      content: '';
+      display: block;
+      width: 32px;
+      height: 32px;
+      border: 2px solid rgba(0,255,204,0.15);
+      border-top-color: var(--neon-cyan);
+      border-radius: 50%;
+      margin: 0 auto 14px;
+      animation: spin 1s linear infinite;
+      box-shadow: var(--glow-cyan);
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* ════════════════════════════════════════════════════════════
+       AMBIENT GLOW ORBS (purely decorative background)
+    ════════════════════════════════════════════════════════════ */
+    .ambient-orb {
+      position: fixed;
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 0;
+      filter: blur(80px);
+      opacity: 0.12;
+    }
+
+    .ambient-orb-1 {
+      width: 500px;
+      height: 500px;
+      background: radial-gradient(circle, var(--neon-violet) 0%, transparent 70%);
+      top: -150px;
+      right: -150px;
+      animation: orbFloat1 18s ease-in-out infinite;
+    }
+
+    .ambient-orb-2 {
+      width: 400px;
+      height: 400px;
+      background: radial-gradient(circle, var(--neon-cyan) 0%, transparent 70%);
+      bottom: -100px;
+      left: -100px;
+      animation: orbFloat2 22s ease-in-out infinite;
+      opacity: 0.08;
+    }
+
+    @keyframes orbFloat1 {
+      0%, 100% { transform: translate(0, 0) scale(1); }
+      33%       { transform: translate(-30px, 30px) scale(1.08); }
+      66%       { transform: translate(20px, -20px) scale(0.95); }
+    }
+
+    @keyframes orbFloat2 {
+      0%, 100% { transform: translate(0, 0) scale(1); }
+      50%       { transform: translate(40px, -40px) scale(1.12); }
+    }
+
+    /* ════════════════════════════════════════════════════════════
+       BOTTOM HUD BAR
+    ════════════════════════════════════════════════════════════ */
+    .hud-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 28px;
+      z-index: 9;
+      display: flex;
+      align-items: center;
+      padding: 0 20px;
+      gap: 20px;
+      background: rgba(2, 4, 10, 0.7);
+      border-top: 1px solid rgba(0,255,204,0.07);
+      backdrop-filter: blur(10px);
+      pointer-events: none;
+    }
+
+    .hud-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 9px;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: rgba(200,220,255,0.3);
+    }
+
+    .hud-item-dot {
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: var(--neon-cyan);
+      box-shadow: 0 0 4px var(--neon-cyan);
+      animation: pulse 2s ease-in-out infinite;
+    }
+
+    .hud-item-dot.violet {
+      background: var(--neon-violet);
+      box-shadow: 0 0 4px var(--neon-violet);
+      animation-delay: 0.7s;
+    }
+
+    .hud-item-dot.magenta {
+      background: var(--neon-magenta);
+      box-shadow: 0 0 4px var(--neon-magenta);
+      animation-delay: 1.4s;
+    }
+
+    .hud-spacer { flex: 1; }
+
+    .hud-ver {
+      font-family: var(--font-mono);
+      font-size: 8px;
+      letter-spacing: 2px;
+      color: rgba(0,255,204,0.2);
+      text-transform: uppercase;
+    }
+  </style>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+</head>
+
+<body>
+
+  <!-- Ambient decorative orbs -->
+  <div class="ambient-orb ambient-orb-1" aria-hidden="true"></div>
+  <div class="ambient-orb ambient-orb-2" aria-hidden="true"></div>
+
+  <!-- Loading overlay -->
+  <div id="loading">Initializing particle system &amp; camera…</div>
+
+  <!-- Three.js canvas -->
+  <div id="canvas-container"></div>
+
+  <!-- Webcam feed wrapped in corner frame decoration -->
+  <div class="webcam-wrap">
+    <video id="webcam" autoplay playsinline muted></video>
+  </div>
+  <div class="webcam-label">● Live Input</div>
+
+  <!-- Main control panel -->
+  <div class="ui-panel">
+    <!-- Decorative corner marks -->
+    <span class="corner-mark tl" aria-hidden="true"></span>
+    <span class="corner-mark tr" aria-hidden="true"></span>
+    <span class="corner-mark bl" aria-hidden="true"></span>
+    <span class="corner-mark br" aria-hidden="true"></span>
+
+    <div class="panel-header">
+      <div class="sys-id">Holo-Particle Engine v2</div>
+      <h2>Particle Control Center</h2>
+    </div>
+
+    <div class="panel-body">
+      <div class="control-group">
+        <label>3D Particle Shape</label>
+        <select id="model-select">
+          <option value="tree">Sparkling Christmas Tree (Xmas Tree)</option>
+          <option value="saturn">Mysterious Saturn (Saturn)</option>
+          <option value="heart">Romantic Heart (Heart)</option>
+        </select>
+      </div>
+
+      <div class="panel-divider"></div>
+
+      <div class="control-group">
+        <label>Particle Color</label>
+        <div class="color-picker-wrapper">
+          <input type="color" id="particle-color" value="#00ffcc" />
+          <span id="color-hex">#00ffcc</span>
+        </div>
+      </div>
+
+      <div class="panel-divider"></div>
+
+      <div class="status-box" id="gesture-status">
+        Particles loaded. Waiting for camera permission…
+      </div>
+    </div>
+  </div>
+
+  <!-- Top-right controls -->
+  <div class="top-right-controls">
+    <span class="hud-tag">Display</span>
+    <button class="btn" id="btn-fullscreen">⛶ Fullscreen</button>
+  </div>
+
+  <!-- Bottom HUD bar (purely decorative) -->
+  <div class="hud-bar" aria-hidden="true">
+    <div class="hud-item"><span class="hud-item-dot"></span> MediaPipe AI</div>
+    <div class="hud-item"><span class="hud-item-dot violet"></span> Three.js r128</div>
+    <div class="hud-item"><span class="hud-item-dot magenta"></span> WebGL Renderer</div>
+    <div class="hud-spacer"></div>
+    <div class="hud-ver">3D · Particle · Interaction · System</div>
+  </div>
+
+  <script>
+    let scene, camera, renderer, controls;
+    let particleGeometry, particleSystem;
+
+    // Originally 80000 was too heavy for many computers; using 35000 instead — effect is still striking.
+    const PARTICLE_COUNT = 35000;
+
+    const targetPositions = {
+      heart: new Float32Array(PARTICLE_COUNT * 3),
+      saturn: new Float32Array(PARTICLE_COUNT * 3),
+      tree: new Float32Array(PARTICLE_COUNT * 3)
+    };
+
+    let currentModel = "tree";
+    let gestureScale = 1.0;
+    let targetGestureScale = 1.0;
+    let targetRotationX = 0;
+    let targetRotationY = 0;
+
+    // At scale=1, the particle body fills roughly 80% of the screen visually.
+    const BASE_MODEL_SCALE = 1.75;
+    const MIN_GESTURE_SCALE = 0.1;
+    const MAX_GESTURE_SCALE = 2.4;
+    const PALM_SIZE_MIN = 0.11;
+    const PALM_SIZE_MAX = 0.28;
+    const PALM_SIZE_SCALE_ONE = 0.1547368421;
+
+    function mapPalmSizeToScale(palmSize) {
+      if (palmSize <= PALM_SIZE_SCALE_ONE) {
+        return THREE.MathUtils.mapLinear(
+          palmSize,
+          PALM_SIZE_MIN,
+          PALM_SIZE_SCALE_ONE,
+          MIN_GESTURE_SCALE,
+          1.0
+        );
+      }
+
+      return THREE.MathUtils.mapLinear(
+        palmSize,
+        PALM_SIZE_SCALE_ONE,
+        PALM_SIZE_MAX,
+        1.0,
+        MAX_GESTURE_SCALE
+      );
+    }
+
+    function generateModelPositions() {
+      for (let i = 0; i < PARTICLE_COUNT; i++) {
+        const i3 = i * 3;
+
+        // Christmas Tree
+        if (i < PARTICLE_COUNT * 0.08) {
+          const angle = Math.random() * Math.PI * 2;
+          const starWave = Math.abs(Math.sin(angle * 5));
+          const r = (1.8 + starWave * 3.0) * Math.sqrt(Math.random());
+          targetPositions.tree[i3] = r * Math.cos(angle);
+          targetPositions.tree[i3 + 1] = 20 + (Math.random() - 0.5) * 1.5;
+          targetPositions.tree[i3 + 2] = r * Math.sin(angle) * 0.45;
+        } else if (i < PARTICLE_COUNT * 0.92) {
+          const h = Math.random() * 32 - 14;
+          const layerNormalized = (h + 14) / 32;
+          const layerProgress = (layerNormalized * 4) % 1.0;
+          let baseRadius = (1.0 - layerNormalized) * 18;
+          baseRadius *= Math.pow(layerProgress, 0.42);
+          const angle = Math.random() * Math.PI * 2;
+          const r = Math.max(0, baseRadius * Math.sqrt(Math.random()) + (Math.random() - 0.5) * 2.5);
+          targetPositions.tree[i3] = Math.cos(angle) * r;
+          targetPositions.tree[i3 + 1] = h;
+          targetPositions.tree[i3 + 2] = Math.sin(angle) * r;
+        } else {
+          const h = Math.random() * 5 - 19;
+          const r = Math.random() * 2.2;
+          const angle = Math.random() * Math.PI * 2;
+          targetPositions.tree[i3] = Math.cos(angle) * r;
+          targetPositions.tree[i3 + 1] = h;
+          targetPositions.tree[i3 + 2] = Math.sin(angle) * r;
+        }
+
+        // Saturn
+        if (i < PARTICLE_COUNT * 0.42) {
+          const theta = Math.random() * Math.PI * 2;
+          const phi = Math.acos(2 * Math.random() - 1);
+          const latFlatten = 0.82 + Math.random() * 0.06;
+          const r = 11.5 * Math.cbrt(Math.random());
+          targetPositions.saturn[i3] = r * Math.sin(phi) * Math.cos(theta);
+          targetPositions.saturn[i3 + 1] = r * Math.sin(phi) * Math.sin(theta) * latFlatten;
+          targetPositions.saturn[i3 + 2] = r * Math.cos(phi);
+        } else {
+          const ringBand = Math.random();
+          const bandBase =
+            ringBand < 0.22 ? 14.5 :
+            ringBand < 0.48 ? 18.5 :
+            ringBand < 0.72 ? 23.5 :
+            28.5;
+          const rRing = bandBase + Math.random() * 3.5 + Math.sin(bandBase * 1.7 + i * 0.013) * 0.9;
+          const thetaRing = Math.random() * Math.PI * 2;
+          const ringRipple = Math.sin(thetaRing * 10 + rRing * 0.9) * 0.45 + Math.sin(thetaRing * 23) * 0.18;
+          const ringThickness = (Math.random() - 0.5) * (0.45 + ringBand * 0.85);
+          targetPositions.saturn[i3] = (rRing + ringRipple) * Math.cos(thetaRing);
+          targetPositions.saturn[i3 + 1] = ringThickness;
+          targetPositions.saturn[i3 + 2] = (rRing + ringRipple) * Math.sin(thetaRing);
+        }
+
+        // Heart
+        const t = Math.PI * 2 * Math.random();
+        const u = Math.PI * (Math.random() - 0.5);
+        const x = 16 * Math.pow(Math.sin(t), 3);
+        const y = 13 * Math.cos(t) - 5 * Math.cos(2*t) - 2 * Math.cos(3*t) - Math.cos(4*t);
+        const z = 6 * Math.sin(u) * (1 - Math.abs(Math.sin(t)));
+        targetPositions.heart[i3] = x * 1.35;
+        targetPositions.heart[i3 + 1] = y * 1.35;
+        targetPositions.heart[i3 + 2] = z * 1.35;
+      }
+    }
+
+    function initThree() {
+      const container = document.getElementById("canvas-container");
+
+      scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x050505, 0.012);
+
+      camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+      camera.position.set(0, 5, 58);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      container.appendChild(renderer.domElement);
+
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.05;
+
+      generateModelPositions();
+
+      particleGeometry = new THREE.BufferGeometry();
+      particleGeometry.setAttribute(
+        "position",
+        new THREE.BufferAttribute(new Float32Array(targetPositions.tree), 3)
+      );
+
+      const material = new THREE.PointsMaterial({
+        size: 0.34,
+        color: new THREE.Color(document.getElementById("particle-color").value),
+        transparent: true,
+        opacity: 0.95,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        sizeAttenuation: true
+      });
+
+      particleSystem = new THREE.Points(particleGeometry, material);
+      scene.add(particleSystem);
+
+      window.addEventListener("resize", onWindowResize);
+    }
+
+    function initWebcamAndAI() {
+      const videoElement = document.getElementById("webcam");
+      const statusBox = document.getElementById("gesture-status");
+      const loadingText = document.getElementById("loading");
+
+      if (!window.Hands || !window.Camera) {
+        loadingText.textContent = "MediaPipe failed to load: please check your network connection or refresh the page. Particles will still display normally.";
+        statusBox.textContent = "AI gesture library failed to load, but the particle system is running.";
+        setTimeout(() => loadingText.remove(), 3000);
+        return;
+      }
+
+      const hands = new Hands({
+        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+      });
+
+      hands.setOptions({
+        maxNumHands: 1,
+        modelComplexity: 1,
+        minDetectionConfidence: 0.5,
+        minTrackingConfidence: 0.5
+      });
+
+      hands.onResults((results) => {
+        if (loadingText && document.body.contains(loadingText)) {
+          loadingText.style.opacity = "0";
+          setTimeout(() => loadingText.remove(), 500);
+        }
+
+        if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+          statusBox.classList.add("active");
+
+          const hand1 = results.multiHandLandmarks[0];
+          const wrist = hand1[0];
+          const thumbTip = hand1[4];
+          const thumbIP = hand1[3];
+          const indexMcp = hand1[5];
+          const indexPip = hand1[6];
+          const indexTip = hand1[8];
+          const middlePip = hand1[10];
+          const middleTip = hand1[12];
+          const ringPip = hand1[14];
+          const middleBase = hand1[9];
+          const ringTip = hand1[16];
+          const pinkyPip = hand1[18];
+          const pinkyTip = hand1[20];
+
+          const palmSize = Math.hypot(wrist.x - middleBase.x, wrist.y - middleBase.y) || 0.08;
+          const palmCenterX = (wrist.x + middleBase.x) * 0.5;
+          const palmCenterY = (wrist.y + middleBase.y) * 0.5;
+
+          const fingertipSpread =
+            (
+              Math.hypot(thumbTip.x - palmCenterX, thumbTip.y - palmCenterY) +
+              Math.hypot(indexTip.x - palmCenterX, indexTip.y - palmCenterY) +
+              Math.hypot(middleTip.x - palmCenterX, middleTip.y - palmCenterY) +
+              Math.hypot(ringTip.x - palmCenterX, ringTip.y - palmCenterY) +
+              Math.hypot(pinkyTip.x - palmCenterX, pinkyTip.y - palmCenterY)
+            ) / 5;
+
+          const openness = fingertipSpread / palmSize;
+
+          const thumbCurled =
+            Math.hypot(thumbTip.x - palmCenterX, thumbTip.y - palmCenterY) <
+            Math.hypot(thumbIP.x - palmCenterX, thumbIP.y - palmCenterY) * 1.1;
+          const indexCurled = Math.hypot(indexTip.x - wrist.x, indexTip.y - wrist.y) < Math.hypot(indexPip.x - wrist.x, indexPip.y - wrist.y) * 1.08;
+          const middleCurled = Math.hypot(middleTip.x - wrist.x, middleTip.y - wrist.y) < Math.hypot(middlePip.x - wrist.x, middlePip.y - wrist.y) * 1.08;
+          const ringCurled = Math.hypot(ringTip.x - wrist.x, ringTip.y - wrist.y) < Math.hypot(ringPip.x - wrist.x, ringPip.y - wrist.y) * 1.08;
+          const pinkyCurled = Math.hypot(pinkyTip.x - wrist.x, pinkyTip.y - wrist.y) < Math.hypot(pinkyPip.x - wrist.x, pinkyPip.y - wrist.y) * 1.12;
+          const curledCount = [indexCurled, middleCurled, ringCurled, pinkyCurled].filter(Boolean).length;
+          const isFist = openness < 1.72 && thumbCurled && curledCount >= 3;
+
+          const handCenterX = (wrist.x + middleBase.x + hand1[5].x + hand1[17].x) * 0.25;
+          const handCenterY = (wrist.y + middleBase.y + hand1[5].y + hand1[17].y) * 0.25;
+          targetRotationY = -(handCenterX - 0.5) * Math.PI * 1.8;
+          targetRotationX = (handCenterY - 0.5) * Math.PI * 1.1;
+
+          if (isFist) {
+            const distanceScale = mapPalmSizeToScale(palmSize);
+            targetGestureScale = THREE.MathUtils.clamp(distanceScale, MIN_GESTURE_SCALE, MAX_GESTURE_SCALE);
+          } else {
+            targetGestureScale = 1.0;
+          }
+
+          statusBox.innerHTML =
+            `Gesture: ${isFist ? "Fist" : "Open Hand"}&nbsp;&nbsp;Scale: ${targetGestureScale.toFixed(2)}<br>` +
+            `${isFist ? "Move closer to the camera to enlarge the particles" : "Rotation only in current mode"}`;
+        } else {
+          statusBox.classList.remove("active");
+          statusBox.textContent = "No gesture detected. Please show your hand in the camera view at the bottom right.";
+          targetGestureScale = 1.0;
+        }
+      });
+
+      const cameraUtils = new Camera(videoElement, {
+        onFrame: async () => {
+          await hands.send({ image: videoElement });
+        },
+        width: 640,
+        height: 480
+      });
+
+      cameraUtils.start()
+        .then(() => {
+          statusBox.textContent = "Camera started. Please show your hand in front of the lens.";
+        })
+        .catch((err) => {
+          console.error(err);
+          loadingText.textContent = "Camera access failed: please allow camera permissions in your browser and make sure the page is opened via localhost / 127.0.0.1.";
+          statusBox.textContent = "Camera failed to start. You can still rotate the particles by dragging with your mouse.";
+        });
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      if (!particleSystem || !particleGeometry) return;
+
+      gestureScale += (targetGestureScale - gestureScale) * 0.12;
+
+      const actualScale = BASE_MODEL_SCALE * gestureScale;
+
+      particleSystem.rotation.y += (targetRotationY - particleSystem.rotation.y) * 0.05;
+      particleSystem.rotation.x += (targetRotationX - particleSystem.rotation.x) * 0.05;
+
+      const positions = particleGeometry.attributes.position.array;
+      const targetArray = targetPositions[currentModel];
+
+      for (let i = 0; i < PARTICLE_COUNT; i++) {
+        const i3 = i * 3;
+        positions[i3] += (targetArray[i3] * actualScale - positions[i3]) * 0.08;
+        positions[i3 + 1] += (targetArray[i3 + 1] * actualScale - positions[i3 + 1]) * 0.08;
+        positions[i3 + 2] += (targetArray[i3 + 2] * actualScale - positions[i3 + 2]) * 0.08;
+      }
+
+      particleGeometry.attributes.position.needsUpdate = true;
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    function onWindowResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    function setupUI() {
+      const modelSelect = document.getElementById("model-select");
+      const colorInput = document.getElementById("particle-color");
+      const colorHex = document.getElementById("color-hex");
+
+      modelSelect.addEventListener("change", (e) => {
+        currentModel = e.target.value;
+      });
+
+      colorInput.addEventListener("input", (e) => {
+        const color = e.target.value;
+        colorHex.textContent = color;
+        document.documentElement.style.setProperty("--accent-color", color);
+        if (particleSystem) particleSystem.material.color.set(color);
+      });
+
+      document.getElementById("btn-fullscreen").addEventListener("click", () => {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen();
+        } else {
+          document.exitFullscreen();
+        }
+      });
+    }
+
+    window.addEventListener("DOMContentLoaded", () => {
+      initThree();
+      setupUI();
+      animate();
+      initWebcamAndAI();
+    });
+  </script>
+</body>
+</html>
